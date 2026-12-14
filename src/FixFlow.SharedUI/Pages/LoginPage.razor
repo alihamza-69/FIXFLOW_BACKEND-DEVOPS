@@ -1,0 +1,143 @@
+@page "/"
+@page "/login"
+@inject IFixFlowApiClient Api
+@inject FixFlowSessionState Session
+@inject FixFlowRealtimeClient Realtime
+@inject NavigationManager Nav
+
+<div class="ff-login-wrap">
+    <div class="ff-login-card">
+        <div style="display:flex; align-items:center; gap:0.75rem; margin-bottom:1.25rem;">
+            <div class="ff-brand-logo" style="width:44px; height:44px; font-size:1.2rem;">FF</div>
+            <div>
+                <h1 style="margin:0; font-size:1.45rem; color:var(--ff-navy-900);">FixFlow</h1>
+                <div style="font-size:0.82rem; color:var(--ff-text-muted);">Intelligent Service Request &amp; Resolution Platform</div>
+            </div>
+        </div>
+
+        <div style="display:flex; gap:0.5rem; margin-bottom:1.25rem;">
+            <button class="ff-btn @(_isRegister ? "ff-btn-outline" : "ff-btn-primary")" style="flex:1;" @onclick="() => _isRegister = false">Sign In</button>
+            <button class="ff-btn @(_isRegister ? "ff-btn-primary" : "ff-btn-outline")" style="flex:1;" @onclick="() => _isRegister = true">Register</button>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <div class="ff-alert ff-alert-error">@_error</div>
+        }
+
+        @if (_isRegister)
+        {
+            <div style="display:flex; flex-direction:column; gap:0.85rem;">
+                <div>
+                    <label style="font-size:0.82rem; font-weight:600;">Full Name</label>
+                    <input class="ff-input" @bind="_regName" placeholder="e.g. Ayesha Khan" />
+                </div>
+                <div>
+                    <label style="font-size:0.82rem; font-weight:600;">Email Address</label>
+                    <input class="ff-input" type="email" @bind="_regEmail" placeholder="you@fixflow.edu.pk" />
+                </div>
+                <div>
+                    <label style="font-size:0.82rem; font-weight:600;">Password</label>
+                    <input class="ff-input" type="password" @bind="_regPassword" placeholder="Minimum 6 characters" />
+                </div>
+                <button class="ff-btn ff-btn-accent" disabled="@_busy" @onclick="RegisterAsync">
+                    @(_busy ? "Creating Account..." : "Create Requester Account")
+                </button>
+            </div>
+        }
+        else
+        {
+            <div style="display:flex; flex-direction:column; gap:0.85rem;">
+                <div>
+                    <label style="font-size:0.82rem; font-weight:600;">Email Address</label>
+                    <input class="ff-input" type="email" @bind="_email" placeholder="name@fixflow.edu.pk" />
+                </div>
+                <div>
+                    <label style="font-size:0.82rem; font-weight:600;">Password</label>
+                    <input class="ff-input" type="password" @bind="_password" placeholder="Enter password" />
+                </div>
+                <button class="ff-btn ff-btn-primary" disabled="@_busy" @onclick="LoginAsync">
+                    @(_busy ? "Signing In..." : "Sign In")
+                </button>
+            </div>
+
+            <div style="margin-top:1.35rem; padding-top:1rem; border-top:1px solid var(--ff-border);">
+                <div style="font-size:0.78rem; color:var(--ff-text-muted); margin-bottom:0.5rem; font-weight:600;">
+                    Quick Demo Accounts (Seeded):
+                </div>
+                <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
+                    <button class="ff-btn ff-btn-outline ff-btn-sm" @onclick='() => FillDemo("admin@fixflow.edu.pk", "Admin@123")'>Admin</button>
+                    <button class="ff-btn ff-btn-outline ff-btn-sm" @onclick='() => FillDemo("tech.it@fixflow.edu.pk", "Tech@123")'>IT Tech</button>
+                    <button class="ff-btn ff-btn-outline ff-btn-sm" @onclick='() => FillDemo("requester@fixflow.edu.pk", "User@123")'>Requester</button>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private bool _isRegister;
+    private bool _busy;
+    private string? _error;
+
+    private string _email = "admin@fixflow.edu.pk";
+    private string _password = string.Empty;
+
+    private string _regName = string.Empty;
+    private string _regEmail = string.Empty;
+    private string _regPassword = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        if (Session.IsAuthenticated)
+        {
+            Nav.NavigateTo("/dashboard");
+        }
+    }
+
+    private void FillDemo(string email, string password)
+    {
+        _email = email;
+        _password = password;
+    }
+
+    private async Task LoginAsync()
+    {
+        _error = null;
+        _busy = true;
+        try
+        {
+            await Api.LoginAsync(new LoginRequestDto(_email, _password));
+            await Realtime.ConnectAsync();
+            Nav.NavigateTo("/dashboard");
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task RegisterAsync()
+    {
+        _error = null;
+        _busy = true;
+        try
+        {
+            await Api.RegisterAsync(new RegisterRequestDto(_regName, _regEmail, _regPassword));
+            await Realtime.ConnectAsync();
+            Nav.NavigateTo("/dashboard");
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

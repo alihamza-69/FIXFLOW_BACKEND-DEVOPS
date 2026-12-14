@@ -1,0 +1,14 @@
+<span class="ff-badge @CssClass">@Priority</span>
+
+@code {
+    [Parameter, EditorRequired] public RequestPriority Priority { get; set; }
+
+    private string CssClass => Priority switch
+    {
+        RequestPriority.Low => "ff-prio-low",
+        RequestPriority.Medium => "ff-prio-medium",
+        RequestPriority.High => "ff-prio-high",
+        RequestPriority.Critical => "ff-prio-critical",
+        _ => "ff-prio-low"
+    };
+}

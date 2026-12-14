@@ -1,0 +1,153 @@
+@page "/manage"
+@inject IFixFlowApiClient Api
+@inject FixFlowSessionState Session
+@inject NavigationManager Nav
+
+<h1 style="margin:0 0 0.3rem; font-size:1.5rem; color:var(--ff-navy-900);">Administration &amp; Catalog Management</h1>
+<p style="margin:0 0 1.25rem; font-size:0.86rem; color:var(--ff-text-muted);">
+    Manage service categories, user accounts, and technician roles.
+</p>
+
+@if (!string.IsNullOrWhiteSpace(_msg))
+{
+    <div class="ff-alert ff-alert-info">@_msg</div>
+}
+@if (!string.IsNullOrWhiteSpace(_err))
+{
+    <div class="ff-alert ff-alert-error">@_err</div>
+}
+
+<div class="ff-grid-2">
+    <div class="ff-card">
+        <h3 style="margin-top:0; color:var(--ff-navy-900);">Service Categories</h3>
+        <div style="display:flex; gap:0.5rem; margin-bottom:1rem; flex-wrap:wrap;">
+            <input class="ff-input" style="flex:1; min-width:140px;" @bind="_newCatName" placeholder="Category name" />
+            <input class="ff-input" style="flex:2; min-width:180px;" @bind="_newCatDesc" placeholder="Description" />
+            <button class="ff-btn ff-btn-primary" @onclick="AddCategoryAsync">Add</button>
+        </div>
+
+        <table class="ff-table">
+            <thead>
+                <tr><th>Name</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var c in _categories)
+                {
+                    <tr>
+                        <td>
+                            <strong>@c.Name</strong>
+                            <div style="font-size:0.76rem; color:var(--ff-text-muted);">@c.Description</div>
+                        </td>
+                        <td>@(c.IsActive ? "Active" : "Inactive")</td>
+                        <td>
+                            <button class="ff-btn ff-btn-outline ff-btn-sm" @onclick="() => ToggleCategoryAsync(c)">
+                                @(c.IsActive ? "Disable" : "Enable")
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <div class="ff-card">
+        <h3 style="margin-top:0; color:var(--ff-navy-900);">Users &amp; Technicians</h3>
+        <table class="ff-table">
+            <thead>
+                <tr><th>User</th><th>Role</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var u in _users)
+                {
+                    <tr>
+                        <td>
+                            <strong>@u.Name</strong>
+                            <div style="font-size:0.76rem; color:var(--ff-text-muted);">@u.Email</div>
+                        </td>
+                        <td>@u.Role</td>
+                        <td>@(u.IsActive ? "Active" : "Disabled")</td>
+                        <td style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+                            @if (u.Role != UserRole.Technician)
+                            {
+                                <button class="ff-btn ff-btn-outline ff-btn-sm" @onclick="() => SetRoleAsync(u, UserRole.Technician)">Make Tech</button>
+                            }
+                            <button class="ff-btn ff-btn-outline ff-btn-sm" @onclick="() => ToggleUserAsync(u)">
+                                @(u.IsActive ? "Deactivate" : "Activate")
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    private IReadOnlyList<CategoryDto> _categories = [];
+    private IReadOnlyList<UserDto> _users = [];
+    private string _newCatName = string.Empty;
+    private string _newCatDesc = string.Empty;
+    private string? _msg;
+    private string? _err;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.IsAuthenticated || !Session.IsAdmin)
+        {
+            Nav.NavigateTo("/dashboard");
+            return;
+        }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _categories = await Api.GetCategoriesAsync(includeInactive: true);
+        _users = await Api.GetUsersAsync();
+    }
+
+    private async Task AddCategoryAsync()
+    {
+        _err = null;
+        try
+        {
+            await Api.CreateCategoryAsync(new CreateCategoryDto(_newCatName, _newCatDesc));
+            _msg = $"Category '{_newCatName}' created.";
+            _newCatName = string.Empty;
+            _newCatDesc = string.Empty;
+            await LoadAsync();
+        }
+        catch (Exception ex) { _err = ex.Message; }
+    }
+
+    private async Task ToggleCategoryAsync(CategoryDto cat)
+    {
+        try
+        {
+            await Api.UpdateCategoryAsync(cat.Id, new UpdateCategoryDto(cat.Name, cat.Description, !cat.IsActive));
+            await LoadAsync();
+        }
+        catch (Exception ex) { _err = ex.Message; }
+    }
+
+    private async Task SetRoleAsync(UserDto user, UserRole role)
+    {
+        try
+        {
+            await Api.UpdateUserStatusAsync(user.Id, new UpdateUserStatusDto(role, user.IsActive));
+            _msg = $"Updated {user.Name} to {role}.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _err = ex.Message; }
+    }
+
+    private async Task ToggleUserAsync(UserDto user)
+    {
+        try
+        {
+            await Api.UpdateUserStatusAsync(user.Id, new UpdateUserStatusDto(user.Role, !user.IsActive));
+            await LoadAsync();
+        }
+        catch (Exception ex) { _err = ex.Message; }
+    }
+}

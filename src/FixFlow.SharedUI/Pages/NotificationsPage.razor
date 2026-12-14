@@ -1,0 +1,55 @@
+@page "/notifications"
+@inject IFixFlowApiClient Api
+@inject FixFlowSessionState Session
+@inject NavigationManager Nav
+
+<h1 style="margin:0 0 0.3rem; font-size:1.5rem; color:var(--ff-navy-900);">Notifications</h1>
+<p style="margin:0 0 1.25rem; font-size:0.86rem; color:var(--ff-text-muted);">
+    Processed asynchronously via Channel&lt;T&gt; BackgroundService and pushed via SignalR.
+</p>
+
+<div class="ff-card">
+    @if (_items.Count == 0)
+    {
+        <p style="color:var(--ff-text-muted); margin:0;">No notifications yet.</p>
+    }
+    else
+    {
+        <div style="display:flex; flex-direction:column; gap:0.75rem;">
+            @foreach (var n in _items)
+            {
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:1rem; padding:0.85rem 1rem; border-radius:10px; background:@(n.IsRead ? "#f8fafc" : "var(--ff-navy-50)"); border:1px solid var(--ff-border);">
+                    <div>
+                        <div style="font-weight:700; color:var(--ff-navy-900);">@n.Title</div>
+                        <div style="font-size:0.88rem; margin-top:0.2rem;">@n.Message</div>
+                        <div style="font-size:0.75rem; color:var(--ff-text-muted); margin-top:0.25rem;">@n.CreatedAt.ToLocalTime().ToString("MMM dd, HH:mm")</div>
+                    </div>
+                    @if (!n.IsRead)
+                    {
+                        <button class="ff-btn ff-btn-outline ff-btn-sm" @onclick="() => MarkReadAsync(n.Id)">Mark Read</button>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<NotificationDto> _items = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.IsAuthenticated)
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+        _items = await Api.GetNotificationsAsync();
+    }
+
+    private async Task MarkReadAsync(Guid id)
+    {
+        await Api.MarkNotificationReadAsync(id);
+        _items = await Api.GetNotificationsAsync();
+    }
+}

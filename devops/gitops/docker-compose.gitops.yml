@@ -1,0 +1,20 @@
+# GitOps Deployment Configuration (Docker Compose)
+# Version updates are committed here; rollback is executed via `git revert` + `docker compose up -d`.
+services:
+  fixflow-api:
+    image: fixflow-api:1.0.0
+    container_name: fixflow-api
+    ports:
+      - "5080:8080"
+    env_file:
+      - ../../.env
+    restart: unless-stopped
+
+  fixflow-web:
+    image: fixflow-web:1.0.0
+    container_name: fixflow-web
+    ports:
+      - "8085:80"
+    depends_on:
+      - fixflow-api
+    restart: unless-stopped

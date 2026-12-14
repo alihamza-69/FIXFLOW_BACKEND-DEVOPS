@@ -1,0 +1,114 @@
+@inherits LayoutComponentBase
+@inject FixFlowSessionState Session
+@inject FixFlowRealtimeClient Realtime
+@inject NavigationManager Nav
+@implements IDisposable
+
+@if (!Session.IsAuthenticated)
+{
+    @Body
+}
+else
+{
+    <div class="ff-shell">
+        <aside class="ff-sidebar">
+            <div class="ff-brand">
+                <div class="ff-brand-logo">FF</div>
+                <div>
+                    <div class="ff-brand-title">FixFlow</div>
+                    <div class="ff-brand-sub">Service Resolution</div>
+                </div>
+            </div>
+
+            <nav class="ff-nav">
+                <NavLink class="ff-nav-link" href="dashboard" Match="NavLinkMatch.All">
+                    <span>Dashboard</span>
+                </NavLink>
+                <NavLink class="ff-nav-link" href="requests">
+                    <span>@(Session.IsTechnician ? "Assigned Requests" : Session.IsAdmin ? "All Requests" : "My Requests")</span>
+                </NavLink>
+                @if (Session.IsAdmin)
+                {
+                    <NavLink class="ff-nav-link" href="manage">
+                        <span>Admin Management</span>
+                    </NavLink>
+                }
+                <NavLink class="ff-nav-link" href="notifications">
+                    <span>Notifications</span>
+                    @if (Session.UnreadNotifications > 0)
+                    {
+                        <span class="ff-badge" style="background:#ef4444; color:#fff;">@Session.UnreadNotifications</span>
+                    }
+                </NavLink>
+                <NavLink class="ff-nav-link" href="ai">
+                    <span>AI Assistant (RAG)</span>
+                </NavLink>
+            </nav>
+
+            <div style="padding-top:1rem; border-top:1px solid rgba(255,255,255,0.12); margin-top:1rem;">
+                <div style="font-size:0.84rem; font-weight:600; color:#fff;">@Session.CurrentUser?.Name</div>
+                <div style="font-size:0.75rem; color:#9bb4d8; margin-bottom:0.65rem;">@Session.CurrentUser?.Role</div>
+                <button class="ff-btn ff-btn-outline ff-btn-sm" style="width:100%;" @onclick="LogoutAsync">
+                    Sign Out
+                </button>
+            </div>
+        </aside>
+
+        <div class="ff-main">
+            <header class="ff-topbar">
+                <div>
+                    <strong style="color:var(--ff-navy-900); font-size:1rem;">FixFlow Operations Portal</strong>
+                    <span style="margin-left:0.6rem; font-size:0.8rem; color:var(--ff-text-muted);">
+                        @(Session.IsAdmin ? "Administrator Workspace" : Session.IsTechnician ? "Technician Workspace" : "Requester Workspace")
+                    </span>
+                </div>
+                <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+                    <span class="ff-badge @(Session.IsSignalRConnected ? "ff-pill-live" : "ff-pill-offline")">
+                        @(Session.IsSignalRConnected ? "SignalR Live" : "Realtime Reconnecting")
+                    </span>
+                    @if (Session.IsOffline)
+                    {
+                        <span class="ff-badge ff-pill-offline">Offline SQLite Cache</span>
+                    }
+                </div>
+            </header>
+
+            <main class="ff-content">
+                @Body
+            </main>
+        </div>
+    </div>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        Session.OnChange += HandleSessionChanged;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Session.IsAuthenticated && !Session.IsSignalRConnected)
+        {
+            await Realtime.ConnectAsync();
+        }
+        else if (!Session.IsAuthenticated && !Nav.Uri.EndsWith("/login", StringComparison.OrdinalIgnoreCase))
+        {
+            Nav.NavigateTo("/login");
+        }
+    }
+
+    private void HandleSessionChanged() => InvokeAsync(StateHasChanged);
+
+    private async Task LogoutAsync()
+    {
+        await Realtime.DisconnectAsync();
+        Session.ClearSession();
+        Nav.NavigateTo("/login");
+    }
+
+    public void Dispose()
+    {
+        Session.OnChange -= HandleSessionChanged;
+    }
+}

@@ -1,0 +1,239 @@
+@page "/requests/{Id:guid}"
+@inject IFixFlowApiClient Api
+@inject FixFlowSessionState Session
+@inject FixFlowRealtimeClient Realtime
+@inject NavigationManager Nav
+@implements IDisposable
+
+<div style="margin-bottom:1rem;">
+    <a class="ff-btn ff-btn-outline ff-btn-sm" href="/requests">← Back to Requests</a>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_message))
+{
+    <div class="ff-alert ff-alert-info">@_message</div>
+}
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="ff-alert ff-alert-error">@_error</div>
+}
+
+@if (_detail is null)
+{
+    <div class="ff-card">Loading request details...</div>
+}
+else
+{
+    var r = _detail.Request;
+    <div class="ff-card" style="margin-bottom:1.25rem;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:1rem;">
+            <div>
+                <h1 style="margin:0 0 0.4rem; font-size:1.4rem; color:var(--ff-navy-900);">@r.Title</h1>
+                <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+                    <StatusBadge Status="@r.Status" />
+                    <PriorityBadge Priority="@r.Priority" />
+                    <span class="ff-badge" style="background:var(--ff-navy-50); color:var(--ff-navy-900);">@r.CategoryName</span>
+                </div>
+            </div>
+            <div style="font-size:0.82rem; color:var(--ff-text-muted); text-align:right;">
+                <div>Requester: <strong>@r.RequesterName</strong></div>
+                <div>Technician: <strong>@(r.AssignedTechnicianName ?? "Unassigned")</strong></div>
+                <div>Submitted: @r.CreatedAt.ToLocalTime().ToString("MMM dd, yyyy HH:mm")</div>
+            </div>
+        </div>
+
+        <p style="margin:1rem 0; line-height:1.6;">@r.Description</p>
+
+        @if (!string.IsNullOrWhiteSpace(r.ResolutionDetails))
+        {
+            <div class="ff-alert ff-alert-info" style="margin-bottom:0;">
+                <strong>Resolution Details:</strong> @r.ResolutionDetails
+            </div>
+        }
+    </div>
+
+    <div class="ff-grid-2">
+        @if (Session.IsAdmin && r.Status != RequestStatus.Closed)
+        {
+            <div class="ff-card">
+                <h3 style="margin-top:0; color:var(--ff-navy-900);">Administrator Assignment</h3>
+                <div style="display:flex; flex-direction:column; gap:0.75rem;">
+                    <select class="ff-select" @bind="_selectedTechId">
+                        <option value="">-- Select Technician --</option>
+                        @foreach (var tech in _technicians)
+                        {
+                            <option value="@tech.Id">@tech.Name (@tech.Email)</option>
+                        }
+                    </select>
+                    <input class="ff-input" @bind="_assignNotes" placeholder="Assignment instructions (optional)" />
+                    <button class="ff-btn ff-btn-primary" @onclick="AssignAsync">Assign Technician</button>
+                </div>
+            </div>
+        }
+
+        @if (Session.IsTechnician || Session.IsAdmin)
+        {
+            <div class="ff-card">
+                <h3 style="margin-top:0; color:var(--ff-navy-900);">Update Progress / Resolution</h3>
+                <div style="display:flex; flex-direction:column; gap:0.75rem;">
+                    <select class="ff-select" @bind="_nextStatus">
+                        <option value="@RequestStatus.InProgress">In Progress</option>
+                        <option value="@RequestStatus.Resolved">Resolved</option>
+                        @if (Session.IsAdmin)
+                        {
+                            <option value="@RequestStatus.Closed">Closed</option>
+                        }
+                    </select>
+                    <input class="ff-input" @bind="_remarkText" placeholder="Work remark (e.g. Replaced power unit)..." />
+                    @if (_nextStatus == RequestStatus.Resolved)
+                    {
+                        <textarea class="ff-textarea" rows="2" @bind="_resolutionDetails" placeholder="Final resolution summary..."></textarea>
+                    }
+                    <button class="ff-btn ff-btn-accent" @onclick="UpdateProgressAsync">Save Status &amp; Remark</button>
+                </div>
+            </div>
+        }
+
+        @if (Session.IsRequester && r.Status == RequestStatus.Resolved)
+        {
+            <div class="ff-card">
+                <h3 style="margin-top:0; color:var(--ff-navy-900);">Review Resolution</h3>
+                <p style="font-size:0.88rem; color:var(--ff-text-muted);">
+                    The technician marked this request as Resolved. Confirm if your issue is fixed to close the ticket.
+                </p>
+                <div style="display:flex; gap:0.5rem;">
+                    <button class="ff-btn ff-btn-primary" @onclick="CloseByRequesterAsync">Confirm &amp; Close Request</button>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="ff-card">
+        <h3 style="margin-top:0; color:var(--ff-navy-900);">Activity &amp; Remarks Timeline</h3>
+        @if (_detail.Updates.Count == 0)
+        {
+            <p style="color:var(--ff-text-muted);">No updates recorded yet.</p>
+        }
+        else
+        {
+            <div style="display:flex; flex-direction:column; gap:0.75rem;">
+                @foreach (var u in _detail.Updates)
+                {
+                    <div style="padding:0.75rem 1rem; background:var(--ff-navy-50); border-radius:9px; border-left:4px solid var(--ff-navy-600);">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
+                            <strong>@u.StaffName</strong>
+                            <div style="display:flex; align-items:center; gap:0.5rem;">
+                                <StatusBadge Status="@u.Status" />
+                                <span style="font-size:0.78rem; color:var(--ff-text-muted);">@u.UpdatedAt.ToLocalTime().ToString("MMM dd, HH:mm")</span>
+                            </div>
+                        </div>
+                        <div style="margin-top:0.35rem; font-size:0.9rem;">@u.Remarks</div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private ServiceRequestDetailDto? _detail;
+    private IReadOnlyList<UserDto> _technicians = [];
+    private string? _message;
+    private string? _error;
+
+    private string _selectedTechId = string.Empty;
+    private string _assignNotes = string.Empty;
+    private RequestStatus _nextStatus = RequestStatus.InProgress;
+    private string _remarkText = string.Empty;
+    private string _resolutionDetails = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.IsAuthenticated)
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+
+        Realtime.OnRequestUpdated += OnLiveChanged;
+        Realtime.OnRequestAssigned += OnLiveChanged;
+
+        await LoadDetailAsync();
+        if (Session.IsAdmin)
+        {
+            _technicians = await Api.GetTechniciansAsync();
+        }
+    }
+
+    private void OnLiveChanged(ServiceRequestDto req)
+    {
+        if (req.Id == Id) InvokeAsync(LoadDetailAsync);
+    }
+
+    private async Task LoadDetailAsync()
+    {
+        try
+        {
+            _detail = await Api.GetRequestDetailAsync(Id);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task AssignAsync()
+    {
+        _error = null;
+        if (!Guid.TryParse(_selectedTechId, out var techId))
+        {
+            _error = "Please select a technician.";
+            return;
+        }
+        try
+        {
+            await Api.AssignTechnicianAsync(Id, new AssignTechnicianDto(techId, _assignNotes));
+            _message = "Technician assigned successfully.";
+            _assignNotes = string.Empty;
+            await LoadDetailAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task UpdateProgressAsync()
+    {
+        _error = null;
+        try
+        {
+            await Api.UpdateStatusAsync(
+                Id,
+                new UpdateRequestStatusDto(_nextStatus, _remarkText, _resolutionDetails),
+                asAdmin: Session.IsAdmin);
+            _message = $"Request updated to {_nextStatus}.";
+            _remarkText = string.Empty;
+            await LoadDetailAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task CloseByRequesterAsync()
+    {
+        _error = null;
+        try
+        {
+            await Api.AddUpdateAsync(Id, new AddRequestUpdateDto("Requester reviewed and confirmed resolution.", RequestStatus.Closed));
+            _message = "Request marked as Closed.";
+            await LoadDetailAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    public void Dispose()
+    {
+        Realtime.OnRequestUpdated -= OnLiveChanged;
+        Realtime.OnRequestAssigned -= OnLiveChanged;
+    }
+}

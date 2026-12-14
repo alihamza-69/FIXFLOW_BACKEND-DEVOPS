@@ -1,0 +1,175 @@
+@page "/requests"
+@inject IFixFlowApiClient Api
+@inject FixFlowSessionState Session
+@inject NavigationManager Nav
+
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem; margin-bottom:1.25rem;">
+    <div>
+        <h1 style="margin:0; font-size:1.5rem; color:var(--ff-navy-900);">Service Requests</h1>
+        <p style="margin:0.2rem 0 0; font-size:0.86rem; color:var(--ff-text-muted);">
+            Create, search, sort, and track service issues across your organization.
+        </p>
+    </div>
+    <button class="ff-btn ff-btn-accent" @onclick="() => _showCreate = !_showCreate">
+        @(_showCreate ? "Hide Request Form" : "+ Submit New Request")
+    </button>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_message))
+{
+    <div class="ff-alert ff-alert-info">@_message</div>
+}
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="ff-alert ff-alert-error">@_error</div>
+}
+
+@if (_showCreate)
+{
+    <div class="ff-card" style="margin-bottom:1.25rem;">
+        <h3 style="margin-top:0; color:var(--ff-navy-900);">Create Service Request</h3>
+        <div class="ff-grid-2" style="margin-bottom:0.75rem;">
+            <div>
+                <label style="font-size:0.82rem; font-weight:600;">Request Title</label>
+                <input class="ff-input" @bind="_title" placeholder="e.g. Wi-Fi outage in Room B-201" />
+            </div>
+            <div>
+                <label style="font-size:0.82rem; font-weight:600;">Category</label>
+                <select class="ff-select" @bind="_categoryId">
+                    @foreach (var cat in _categories)
+                    {
+                        <option value="@cat.Id">@cat.Name</option>
+                    }
+                </select>
+            </div>
+        </div>
+        <div style="margin-bottom:0.75rem;">
+            <label style="font-size:0.82rem; font-weight:600;">Priority</label>
+            <select class="ff-select" style="max-width:240px;" @bind="_priority">
+                @foreach (var p in Enum.GetValues<RequestPriority>())
+                {
+                    <option value="@p">@p</option>
+                }
+            </select>
+        </div>
+        <div style="margin-bottom:1rem;">
+            <label style="font-size:0.82rem; font-weight:600;">Description</label>
+            <textarea class="ff-textarea" rows="3" @bind="_description" placeholder="Provide room/lab number, symptoms, and urgency..."></textarea>
+        </div>
+        <div style="display:flex; gap:0.5rem;">
+            <button class="ff-btn ff-btn-primary" disabled="@_submitting" @onclick="CreateRequestAsync">
+                @(_submitting ? "Submitting..." : "Submit Request")
+            </button>
+            <button class="ff-btn ff-btn-outline" @onclick="() => _showCreate = false">Cancel</button>
+        </div>
+    </div>
+}
+
+<div class="ff-card">
+    <div style="display:flex; gap:0.6rem; flex-wrap:wrap; margin-bottom:1rem;">
+        <input class="ff-input" style="max-width:240px;" placeholder="Search..." @bind="_search" />
+        <select class="ff-select" style="max-width:170px;" @bind="_sortBy">
+            <option value="CreatedAt">Sort: Latest</option>
+            <option value="Priority">Sort: Priority</option>
+            <option value="Status">Sort: Status</option>
+        </select>
+        <button class="ff-btn ff-btn-outline ff-btn-sm" @onclick="LoadAsync">Apply Filter</button>
+    </div>
+
+    <div class="ff-table-wrap">
+        <table class="ff-table">
+            <thead>
+                <tr>
+                    <th>Title</th>
+                    <th>Category</th>
+                    <th>Priority</th>
+                    <th>Status</th>
+                    <th>Assigned To</th>
+                    <th>Created</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in _requests)
+                {
+                    <tr>
+                        <td>
+                            <strong>@r.Title</strong>
+                            <div style="font-size:0.78rem; color:var(--ff-text-muted);">@r.RequesterName</div>
+                        </td>
+                        <td>@r.CategoryName</td>
+                        <td><PriorityBadge Priority="@r.Priority" /></td>
+                        <td><StatusBadge Status="@r.Status" /></td>
+                        <td>@(r.AssignedTechnicianName ?? "Unassigned")</td>
+                        <td style="font-size:0.8rem; color:var(--ff-text-muted);">@r.CreatedAt.ToLocalTime().ToString("MMM dd, yyyy")</td>
+                        <td>
+                            <a class="ff-btn ff-btn-outline ff-btn-sm" href="@($"/requests/{r.Id}")">Details</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    private bool _showCreate;
+    private bool _submitting;
+    private string? _message;
+    private string? _error;
+
+    private IReadOnlyList<CategoryDto> _categories = [];
+    private IReadOnlyList<ServiceRequestDto> _requests = [];
+
+    private string _title = string.Empty;
+    private string _description = string.Empty;
+    private Guid _categoryId;
+    private RequestPriority _priority = RequestPriority.Medium;
+
+    private string? _search;
+    private string _sortBy = "CreatedAt";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.IsAuthenticated)
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+
+        _categories = await Api.GetCategoriesAsync();
+        if (_categories.Count > 0) _categoryId = _categories[0].Id;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _requests = await Api.GetRequestsAsync(new RequestFilterDto(null, null, null, _search, _sortBy, true));
+    }
+
+    private async Task CreateRequestAsync()
+    {
+        _error = null;
+        _message = null;
+        _submitting = true;
+        try
+        {
+            var created = await Api.CreateRequestAsync(new CreateServiceRequestDto(_title, _description, _categoryId, _priority));
+            _message = created is null
+                ? "You appear offline. Request was saved to local SQLite queue and will sync when online."
+                : $"Request '{created.Title}' submitted in Pending status.";
+            _title = string.Empty;
+            _description = string.Empty;
+            _showCreate = false;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+}

@@ -1,0 +1,37 @@
+{
+  "title": "FixFlow Container & API Monitoring",
+  "uid": "fixflow-monitoring",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "FixFlow API Status",
+      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
+      "targets": [{ "expr": "fixflow_up", "refId": "A" }]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Total Service Requests",
+      "gridPos": { "x": 6, "y": 0, "w": 6, "h": 4 },
+      "targets": [{ "expr": "fixflow_requests_total", "refId": "A" }]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Container CPU Usage (cAdvisor)",
+      "gridPos": { "x": 0, "y": 4, "w": 12, "h": 8 },
+      "targets": [{ "expr": "rate(container_cpu_usage_seconds_total{name=~\"fixflow-.*\"}[1m])", "legendFormat": "{{name}}", "refId": "A" }]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Container Memory Usage Bytes (cAdvisor)",
+      "gridPos": { "x": 12, "y": 4, "w": 12, "h": 8 },
+      "targets": [{ "expr": "container_memory_working_set_bytes{name=~\"fixflow-.*\"}", "legendFormat": "{{name}}", "refId": "A" }]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fixflow-gitops
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/<your-org>/fixflow-devops.git
+    targetRevision: main
+    path: devops/k8s
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: fixflow
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

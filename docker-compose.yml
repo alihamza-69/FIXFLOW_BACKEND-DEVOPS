@@ -1,0 +1,83 @@
+services:
+  fixflow-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: fixflow-api:${FIXFLOW_VERSION:-1.0.0}
+    container_name: fixflow-api
+    ports:
+      - "5080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      Database__Provider: ${Database__Provider:-PostgreSQL}
+      Database__UseMigrations: ${Database__UseMigrations:-true}
+      ConnectionStrings__DefaultConnection: ${ConnectionStrings__DefaultConnection:-Data Source=/app/data/fixflow_container.db}
+      Jwt__SecretKey: ${Jwt__SecretKey:-FixFlow-Container-JWT-Key-Set-Via-Env-2026!}
+      AI__ModelId: ${AI__ModelId:-gpt-4o-mini}
+      AI__ApiKey: ${AI__ApiKey:-}
+    networks:
+      - fixflow-net
+    restart: unless-stopped
+
+  fixflow-web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    image: fixflow-web:${FIXFLOW_VERSION:-1.0.0}
+    container_name: fixflow-web
+    ports:
+      - "8085:80"
+    depends_on:
+      - fixflow-api
+    networks:
+      - fixflow-net
+    restart: unless-stopped
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    container_name: fixflow-cadvisor
+    ports:
+      - "8081:8080"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    networks:
+      - fixflow-net
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: fixflow-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./devops/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./devops/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+    depends_on:
+      - fixflow-api
+      - cadvisor
+    networks:
+      - fixflow-net
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: fixflow-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+    volumes:
+      - ./devops/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+    networks:
+      - fixflow-net
+    restart: unless-stopped
+
+networks:
+  fixflow-net:
+    driver: bridge

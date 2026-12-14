@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fixflow-api
+  labels:
+    app: fixflow-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fixflow-api
+  template:
+    metadata:
+      labels:
+        app: fixflow-api
+    spec:
+      containers:
+        - name: fixflow-api
+          image: fixflow-api:1.0.0
+          ports:
+            - containerPort: 8080
+          env:
+            - name: Database__Provider
+              value: "PostgreSQL"
+            - name: ConnectionStrings__DefaultConnection
+              valueFrom:
+                secretKeyRef:
+                  name: fixflow-secrets
+                  key: supabase-connection-string
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 30
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fixflow-api
+spec:
+  selector:
+    app: fixflow-api
+  ports:
+    - port: 8080
+      targetPort: 8080

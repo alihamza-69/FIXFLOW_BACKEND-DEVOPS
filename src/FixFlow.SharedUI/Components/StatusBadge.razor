@@ -1,0 +1,17 @@
+<span class="ff-badge @CssClass">@Label</span>
+
+@code {
+    [Parameter, EditorRequired] public RequestStatus Status { get; set; }
+
+    private string Label => Status == RequestStatus.InProgress ? "In Progress" : Status.ToString();
+
+    private string CssClass => Status switch
+    {
+        RequestStatus.Pending => "ff-badge-pending",
+        RequestStatus.Assigned => "ff-badge-assigned",
+        RequestStatus.InProgress => "ff-badge-inprogress",
+        RequestStatus.Resolved => "ff-badge-resolved",
+        RequestStatus.Closed => "ff-badge-closed",
+        _ => "ff-badge-closed"
+    };
+}

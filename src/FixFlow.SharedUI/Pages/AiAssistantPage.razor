@@ -1,0 +1,96 @@
+@page "/ai"
+@inject IFixFlowApiClient Api
+@inject FixFlowSessionState Session
+@inject NavigationManager Nav
+
+<h1 style="margin:0 0 0.3rem; font-size:1.5rem; color:var(--ff-navy-900);">FixFlow AI Assistant (Semantic Kernel + RAG)</h1>
+<p style="margin:0 0 1.25rem; font-size:0.86rem; color:var(--ff-text-muted);">
+    Ask questions grounded in FixFlow documentation, SOPs, and your role-authorized service requests.
+</p>
+
+<div class="ff-card" style="margin-bottom:1.25rem;">
+    <div style="font-size:0.8rem; font-weight:600; color:var(--ff-text-muted); margin-bottom:0.5rem;">Try a suggested question:</div>
+    <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem;">
+        @foreach (var q in _suggestions)
+        {
+            <button class="ff-btn ff-btn-outline ff-btn-sm" @onclick="() => AskSuggestedAsync(q)">@q</button>
+        }
+    </div>
+
+    <div style="display:flex; gap:0.5rem;">
+        <input class="ff-input" @bind="_question" placeholder="Ask FixFlow AI anything about procedures, statuses, or your requests..." />
+        <button class="ff-btn ff-btn-accent" disabled="@_asking" @onclick="AskAsync">
+            @(_asking ? "Thinking..." : "Ask AI")
+        </button>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="ff-alert ff-alert-error">@_error</div>
+}
+
+@if (_response is not null)
+{
+    <div class="ff-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+            <strong style="color:var(--ff-navy-900);">Assistant Response</strong>
+            <span class="ff-badge ff-badge-inprogress">@_response.Provider</span>
+        </div>
+        <div style="white-space:pre-wrap; line-height:1.65; margin-bottom:1.25rem;">@_response.Answer</div>
+
+        <div style="border-top:1px solid var(--ff-border); padding-top:1rem;">
+            <strong style="font-size:0.86rem; color:var(--ff-navy-900);">Retrieved RAG Citations (@_response.Citations.Count)</strong>
+            <div style="display:flex; flex-direction:column; gap:0.6rem; margin-top:0.6rem;">
+                @foreach (var c in _response.Citations)
+                {
+                    <div style="padding:0.65rem 0.85rem; background:var(--ff-navy-50); border-radius:8px; font-size:0.82rem;">
+                        <div style="display:flex; justify-content:space-between;">
+                            <strong>@c.Title (@c.SourceType)</strong>
+                            <span style="color:var(--ff-navy-700); font-weight:600;">Score: @c.Score</span>
+                        </div>
+                        <div style="color:var(--ff-text-muted); margin-top:0.25rem;">@c.Snippet</div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private readonly string[] _suggestions =
+    [
+        "How do I submit a maintenance request?",
+        "What does In Progress mean?",
+        "What is the procedure for resolving an IT support request?",
+        "Summarize the available service categories."
+    ];
+
+    private string _question = string.Empty;
+    private bool _asking;
+    private string? _error;
+    private AiResponseDto? _response;
+
+    protected override void OnInitialized()
+    {
+        if (!Session.IsAuthenticated) Nav.NavigateTo("/login");
+    }
+
+    private Task AskSuggestedAsync(string q)
+    {
+        _question = q;
+        return AskAsync();
+    }
+
+    private async Task AskAsync()
+    {
+        _error = null;
+        _asking = true;
+        try
+        {
+            _response = await Api.AskAiAsync(new AiQueryDto(_question, 4));
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _asking = false; }
+    }
+}

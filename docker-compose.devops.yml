@@ -1,0 +1,33 @@
+# Optional DevOps Lab override: adds a local PostgreSQL container for isolated Docker networking demos
+# Run: docker compose -f docker-compose.yml -f docker-compose.devops.yml up -d
+services:
+  fixflow-db:
+    image: postgres:16-alpine
+    container_name: fixflow-postgres
+    environment:
+      POSTGRES_DB: fixflow
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: fixflow_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - fixflow_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - fixflow-net
+
+  fixflow-api:
+    depends_on:
+      fixflow-db:
+        condition: service_healthy
+    environment:
+      Database__Provider: PostgreSQL
+      Database__UseMigrations: "true"
+      ConnectionStrings__DefaultConnection: Host=fixflow-db;Port=5432;Database=fixflow;Username=postgres;Password=fixflow_dev_password
+
+volumes:
+  fixflow_pg_data:

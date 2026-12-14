@@ -1,0 +1,20 @@
+groups:
+  - name: fixflow_container_alerts
+    rules:
+      - alert: FixFlowApiDown
+        expr: up{job="fixflow-api"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "FixFlow API container is down"
+          description: "Prometheus cannot scrape FixFlow API /metrics for more than 30 seconds."
+
+      - alert: HighContainerCpuUsage
+        expr: sum(rate(container_cpu_usage_seconds_total{name=~"fixflow-.*"}[1m])) by (name) > 0.80
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High CPU usage on FixFlow container {{ $labels.name }}"
+          description: "Container CPU utilization exceeded 80% for 1 minute."

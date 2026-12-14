@@ -1,0 +1,201 @@
+@page "/dashboard"
+@inject IFixFlowApiClient Api
+@inject FixFlowSessionState Session
+@inject FixFlowRealtimeClient Realtime
+@inject NavigationManager Nav
+@implements IDisposable
+
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem; margin-bottom:1.25rem;">
+    <div>
+        <h1 style="margin:0; font-size:1.5rem; color:var(--ff-navy-900);">
+            @(Session.IsAdmin ? "Administrator Dashboard" : Session.IsTechnician ? "Technician Operations Dashboard" : "My Service Dashboard")
+        </h1>
+        <p style="margin:0.2rem 0 0; font-size:0.86rem; color:var(--ff-text-muted);">
+            Real-time overview of service requests, workflow distribution, and SLA activity.
+        </p>
+    </div>
+    <div style="display:flex; gap:0.5rem; align-items:center;">
+        @if (_pendingOfflineCount > 0)
+        {
+            <button class="ff-btn ff-btn-outline" @onclick="SyncOfflineAsync">
+                Sync @_pendingOfflineCount Offline Request(s)
+            </button>
+        }
+        <a class="ff-btn ff-btn-accent" href="/requests">+ New Service Request</a>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_banner))
+{
+    <div class="ff-alert ff-alert-info">@_banner</div>
+}
+
+@if (_loading)
+{
+    <div class="ff-card">Loading live dashboard metrics...</div>
+}
+else
+{
+    <div class="ff-grid-cards">
+        <SummaryCard Title="Total Requests" Value="@((_stats?.TotalRequests ?? _requests.Count).ToString())" Subtitle="Active scope" />
+        <SummaryCard Title="Pending Review" Value="@((_stats?.PendingCount ?? _requests.Count(r => r.Status == RequestStatus.Pending)).ToString())" AccentColor="#d97706" Subtitle="Awaiting assignment" />
+        <SummaryCard Title="In Progress" Value="@((_stats?.InProgressCount ?? _requests.Count(r => r.Status == RequestStatus.InProgress)).ToString())" AccentColor="#1d4ed8" Subtitle="Currently worked" />
+        <SummaryCard Title="Resolved / Closed" Value="@((((_stats?.ResolvedCount ?? 0) + (_stats?.ClosedCount ?? 0))).ToString())" AccentColor="#0d9488" Subtitle="@($"{_stats?.ResolutionRatePercent ?? 0}% resolution rate")" />
+        @if (Session.IsAdmin)
+        {
+            <SummaryCard Title="Critical Open" Value="@((_stats?.CriticalCount ?? 0).ToString())" AccentColor="#dc2626" Subtitle="@($"{_stats?.ActiveTechnicians ?? 0} active technicians")" />
+        }
+    </div>
+
+    @if (_stats is not null)
+    {
+        <div class="ff-grid-2">
+            <LiveStatusChart Title="Requests by Workflow Status" IsLive="@Session.IsSignalRConnected" Items="@_stats.ByStatus.Select(s => (s.Label, s.Count)).ToList()" />
+            <LiveStatusChart Title="Requests by Category" IsLive="@Session.IsSignalRConnected" Items="@_stats.ByCategory.Select(c => (c.CategoryName, c.Count)).ToList()" />
+        </div>
+    }
+
+    <div class="ff-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">
+            <h3 style="margin:0; font-size:1.05rem; color:var(--ff-navy-900);">Service Requests</h3>
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                <input class="ff-input" style="width:200px;" placeholder="Search title or details..." @bind="_search" @bind:event="oninput" @onchange="LoadDataAsync" />
+                <select class="ff-select" style="width:150px;" @bind="_statusFilter" @bind:after="LoadDataAsync">
+                    <option value="">All Statuses</option>
+                    @foreach (var s in Enum.GetValues<RequestStatus>())
+                    {
+                        <option value="@s">@s</option>
+                    }
+                </select>
+                <select class="ff-select" style="width:140px;" @bind="_priorityFilter" @bind:after="LoadDataAsync">
+                    <option value="">All Priorities</option>
+                    @foreach (var p in Enum.GetValues<RequestPriority>())
+                    {
+                        <option value="@p">@p</option>
+                    }
+                </select>
+                <button class="ff-btn ff-btn-outline ff-btn-sm" @onclick="LoadDataAsync">Refresh</button>
+            </div>
+        </div>
+
+        <div class="ff-table-wrap">
+            <table class="ff-table">
+                <thead>
+                    <tr>
+                        <th>Title</th>
+                        <th>Category</th>
+                        <th>Priority</th>
+                        <th>Status</th>
+                        <th>Technician</th>
+                        <th>Updated</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (_requests.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="7" style="text-align:center; color:var(--ff-text-muted); padding:2rem;">
+                                No requests match the current filter.
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var req in _requests)
+                        {
+                            <tr>
+                                <td>
+                                    <div style="font-weight:600; color:var(--ff-navy-900);">@req.Title</div>
+                                    <div style="font-size:0.76rem; color:var(--ff-text-muted);">By @req.RequesterName</div>
+                                </td>
+                                <td>@req.CategoryName</td>
+                                <td><PriorityBadge Priority="@req.Priority" /></td>
+                                <td><StatusBadge Status="@req.Status" /></td>
+                                <td>@(req.AssignedTechnicianName ?? "Unassigned")</td>
+                                <td style="font-size:0.8rem; color:var(--ff-text-muted);">@req.UpdatedAt.ToLocalTime().ToString("MMM dd, HH:mm")</td>
+                                <td>
+                                    <a class="ff-btn ff-btn-outline ff-btn-sm" href="@($"/requests/{req.Id}")">Open</a>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@code {
+    private bool _loading = true;
+    private DashboardStatsDto? _stats;
+    private IReadOnlyList<ServiceRequestDto> _requests = [];
+    private int _pendingOfflineCount;
+    private string? _banner;
+
+    private string? _search;
+    private string? _statusFilter;
+    private string? _priorityFilter;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.IsAuthenticated)
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+
+        Realtime.OnRequestCreated += HandleLiveEvent;
+        Realtime.OnRequestUpdated += HandleLiveEvent;
+        Realtime.OnRequestAssigned += HandleLiveEvent;
+
+        await LoadDataAsync();
+    }
+
+    private void HandleLiveEvent(ServiceRequestDto req)
+    {
+        _banner = $"Live update received for '{req.Title}' ({req.Status}).";
+        InvokeAsync(LoadDataAsync);
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _loading = true;
+        try
+        {
+            RequestStatus? parsedStatus = Enum.TryParse<RequestStatus>(_statusFilter, out var s) ? s : null;
+            RequestPriority? parsedPriority = Enum.TryParse<RequestPriority>(_priorityFilter, out var p) ? p : null;
+
+            _requests = await Api.GetRequestsAsync(new RequestFilterDto(parsedStatus, parsedPriority, null, _search));
+            _pendingOfflineCount = await Api.GetPendingOfflineCountAsync();
+
+            try
+            {
+                _stats = await Api.GetDashboardStatsAsync();
+            }
+            catch
+            {
+                _stats = null;
+            }
+        }
+        finally
+        {
+            _loading = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task SyncOfflineAsync()
+    {
+        var count = await Api.SyncPendingOfflineRequestsAsync();
+        _banner = $"Synchronized {count} offline request(s) to the server.";
+        await LoadDataAsync();
+    }
+
+    public void Dispose()
+    {
+        Realtime.OnRequestCreated -= HandleLiveEvent;
+        Realtime.OnRequestUpdated -= HandleLiveEvent;
+        Realtime.OnRequestAssigned -= HandleLiveEvent;
+    }
+}

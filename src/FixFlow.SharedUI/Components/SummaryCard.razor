@@ -1,0 +1,17 @@
+<div class="ff-card">
+    <div class="ff-stat-label">@Title</div>
+    <div class="ff-stat-value" style="@ValueStyle">@Value</div>
+    @if (!string.IsNullOrWhiteSpace(Subtitle))
+    {
+        <div class="ff-stat-hint">@Subtitle</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Value { get; set; } = "0";
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public string? AccentColor { get; set; }
+
+    private string ValueStyle => string.IsNullOrWhiteSpace(AccentColor) ? "" : $"color: {AccentColor};";
+}
