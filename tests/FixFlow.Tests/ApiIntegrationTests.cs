@@ -70,6 +70,8 @@ public sealed class ApiIntegrationTests : IClassFixture<FixFlowWebFactory>
     {
         var res = await _client.GetAsync("/api/requests");
         Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+        var body = await res.Content.ReadAsStringAsync();
+        Assert.Contains("Authentication required", body);
     }
 
     [Fact]

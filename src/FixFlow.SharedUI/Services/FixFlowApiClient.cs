@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -56,7 +57,7 @@ public sealed class FixFlowApiClient : IFixFlowApiClient
     public async Task<AuthResponseDto> LoginAsync(LoginRequestDto dto, CancellationToken ct = default)
     {
         var response = await _http.PostAsJsonAsync("api/auth/login", dto, JsonOptions, ct);
-        await EnsureSuccessAsync(response, ct);
+        await EnsureSuccessAsync(response, clearSessionOn401: false, ct);
         var auth = (await response.Content.ReadFromJsonAsync<AuthResponseDto>(JsonOptions, ct))!;
         _session.SetSession(auth);
         _session.SetOffline(false);
@@ -66,7 +67,7 @@ public sealed class FixFlowApiClient : IFixFlowApiClient
     public async Task<AuthResponseDto> RegisterAsync(RegisterRequestDto dto, CancellationToken ct = default)
     {
         var response = await _http.PostAsJsonAsync("api/auth/register", dto, JsonOptions, ct);
-        await EnsureSuccessAsync(response, ct);
+        await EnsureSuccessAsync(response, clearSessionOn401: false, ct);
         var auth = (await response.Content.ReadFromJsonAsync<AuthResponseDto>(JsonOptions, ct))!;
         _session.SetSession(auth);
         _session.SetOffline(false);
@@ -77,8 +78,7 @@ public sealed class FixFlowApiClient : IFixFlowApiClient
     {
         try
         {
-            AttachBearer();
-            var list = await _http.GetFromJsonAsync<List<CategoryDto>>($"api/categories?includeInactive={includeInactive}", JsonOptions, ct) ?? [];
+            var list = await GetJsonAsync<List<CategoryDto>>($"api/categories?includeInactive={includeInactive}", ct) ?? [];
             _session.SetOffline(false);
             if (_offlineStore is not null && !includeInactive)
             {
@@ -87,7 +87,7 @@ public sealed class FixFlowApiClient : IFixFlowApiClient
             }
             return list;
         }
-        catch (HttpRequestException) when (_offlineStore is not null)
+        catch (HttpRequestException ex) when (_offlineStore is not null && ex.StatusCode is null)
         {
             await _offlineStore.InitializeAsync(ct);
             _session.SetOffline(true, await _offlineStore.GetLastSyncTimeUtcAsync(ct));
@@ -99,7 +99,7 @@ public sealed class FixFlowApiClient : IFixFlowApiClient
     {
         AttachBearer();
         var response = await _http.PostAsJsonAsync("api/categories", dto, JsonOptions, ct);
-        await EnsureSuccessAsync(response, ct);
+        await EnsureSuccessAsync(response, clearSessionOn401: true, ct);
         return (await response.Content.ReadFromJsonAsync<CategoryDto>(JsonOptions, ct))!;
     }
 
@@ -107,7 +107,7 @@ public sealed class FixFlowApiClient : IFixFlowApiClient
     {
         AttachBearer();
         var response = await _http.PutAsJsonAsync($"api/categories/{id}", dto, JsonOptions, ct);
-        await EnsureSuccessAsync(response, ct);
+        await EnsureSuccessAsync(response, clearSessionOn401: true, ct);
         return (await response.Content.ReadFromJsonAsync<CategoryDto>(JsonOptions, ct))!;
     }
 
@@ -115,7 +115,6 @@ public sealed class FixFlowApiClient : IFixFlowApiClient
     {
         try
         {
-            AttachBearer();
             var queryParts = new List<string>();
             if (filter?.Status is not null) queryParts.Add($"status={filter.Status}");
             if (filter?.Priority is not null) queryParts.Add($"priority={filter.Priority}");
@@ -125,7 +124,7 @@ public sealed class FixFlowApiClient : IFixFlowApiClient
             if (filter is not null) queryParts.Add($"sortDesc={filter.SortDesc}");
 
             var url = queryParts.Count == 0 ? "api/requests" : $"api/requests?{string.Join('&', queryParts)}";
-            var list = await _http.GetFromJsonAsync<List<ServiceRequestDto>>(url, JsonOptions, ct) ?? [];
+            var list = await GetJsonAsync<List<ServiceRequestDto>>(url, ct) ?? [];
 
             _session.SetOffline(false, DateTime.UtcNow);
             if (_offlineStore is not null && filter is null)
@@ -135,7 +134,7 @@ public sealed class FixFlowApiClient : IFixFlowApiClient
             }
             return list;
         }
-        catch (HttpRequestException) when (_offlineStore is not null)
+        catch (HttpRequestException ex) when (_offlineStore is not null && ex.StatusCode is null)
         {
             await _offlineStore.InitializeAsync(ct);
             _session.SetOffline(true, await _offlineStore.GetLastSyncTimeUtcAsync(ct));
@@ -147,8 +146,7 @@ public sealed class FixFlowApiClient : IFixFlowApiClient
     {
         try
         {
-            AttachBearer();
-            var detail = await _http.GetFromJsonAsync<ServiceRequestDetailDto>($"api/requests/{id}", JsonOptions, ct);
+            var detail = await GetJsonAsync<ServiceRequestDetailDto>($"api/requests/{id}", ct);
             _session.SetOffline(false);
             if (detail is not null && _offlineStore is not null)
             {
@@ -157,7 +155,7 @@ public sealed class FixFlowApiClient : IFixFlowApiClient
             }
             return detail;
         }
-        catch (HttpRequestException) when (_offlineStore is not null)
+        catch (HttpRequestException ex) when (_offlineStore is not null && ex.StatusCode is null)
         {
             await _offlineStore.InitializeAsync(ct);
             _session.SetOffline(true, await _offlineStore.GetLastSyncTimeUtcAsync(ct));
@@ -171,11 +169,11 @@ public sealed class FixFlowApiClient : IFixFlowApiClient
         {
             AttachBearer();
             var response = await _http.PostAsJsonAsync("api/requests", dto, JsonOptions, ct);
-            await EnsureSuccessAsync(response, ct);
+            await EnsureSuccessAsync(response, clearSessionOn401: true, ct);
             _session.SetOffline(false);
             return await response.Content.ReadFromJsonAsync<ServiceRequestDto>(JsonOptions, ct);
         }
-        catch (HttpRequestException) when (_offlineStore is not null)
+        catch (HttpRequestException ex) when (_offlineStore is not null && ex.StatusCode is null)
         {
             await _offlineStore.InitializeAsync(ct);
             await _offlineStore.EnqueueOfflineRequestAsync(dto, ct);
@@ -188,7 +186,7 @@ public sealed class FixFlowApiClient : IFixFlowApiClient
     {
         AttachBearer();
         var response = await _http.PutAsJsonAsync($"api/admin/requests/{requestId}/assign", dto, JsonOptions, ct);
-        await EnsureSuccessAsync(response, ct);
+        await EnsureSuccessAsync(response, clearSessionOn401: true, ct);
         return (await response.Content.ReadFromJsonAsync<ServiceRequestDto>(JsonOptions, ct))!;
     }
 
@@ -197,7 +195,7 @@ public sealed class FixFlowApiClient : IFixFlowApiClient
         AttachBearer();
         var route = asAdmin ? $"api/admin/requests/{requestId}/status" : $"api/staff/requests/{requestId}/status";
         var response = await _http.PutAsJsonAsync(route, dto, JsonOptions, ct);
-        await EnsureSuccessAsync(response, ct);
+        await EnsureSuccessAsync(response, clearSessionOn401: true, ct);
         return (await response.Content.ReadFromJsonAsync<ServiceRequestDto>(JsonOptions, ct))!;
     }
 
@@ -205,7 +203,7 @@ public sealed class FixFlowApiClient : IFixFlowApiClient
     {
         AttachBearer();
         var response = await _http.PostAsJsonAsync($"api/requests/{requestId}/updates", dto, JsonOptions, ct);
-        await EnsureSuccessAsync(response, ct);
+        await EnsureSuccessAsync(response, clearSessionOn401: true, ct);
         return (await response.Content.ReadFromJsonAsync<RequestUpdateDto>(JsonOptions, ct))!;
     }
 
@@ -213,39 +211,35 @@ public sealed class FixFlowApiClient : IFixFlowApiClient
     {
         AttachBearer();
         var response = await _http.DeleteAsync($"api/requests/{requestId}", ct);
-        await EnsureSuccessAsync(response, ct);
+        await EnsureSuccessAsync(response, clearSessionOn401: true, ct);
     }
 
     public async Task<DashboardStatsDto> GetDashboardStatsAsync(CancellationToken ct = default)
     {
-        AttachBearer();
-        return (await _http.GetFromJsonAsync<DashboardStatsDto>("api/dashboard/stats", JsonOptions, ct))!;
+        return (await GetJsonAsync<DashboardStatsDto>("api/dashboard/stats", ct))!;
     }
 
     public async Task<IReadOnlyList<UserDto>> GetUsersAsync(CancellationToken ct = default)
     {
-        AttachBearer();
-        return await _http.GetFromJsonAsync<List<UserDto>>("api/users", JsonOptions, ct) ?? [];
+        return await GetJsonAsync<List<UserDto>>("api/users", ct) ?? [];
     }
 
     public async Task<IReadOnlyList<UserDto>> GetTechniciansAsync(CancellationToken ct = default)
     {
-        AttachBearer();
-        return await _http.GetFromJsonAsync<List<UserDto>>("api/users/technicians", JsonOptions, ct) ?? [];
+        return await GetJsonAsync<List<UserDto>>("api/users/technicians", ct) ?? [];
     }
 
     public async Task<UserDto> UpdateUserStatusAsync(Guid id, UpdateUserStatusDto dto, CancellationToken ct = default)
     {
         AttachBearer();
         var response = await _http.PutAsJsonAsync($"api/users/{id}/status", dto, JsonOptions, ct);
-        await EnsureSuccessAsync(response, ct);
+        await EnsureSuccessAsync(response, clearSessionOn401: true, ct);
         return (await response.Content.ReadFromJsonAsync<UserDto>(JsonOptions, ct))!;
     }
 
     public async Task<IReadOnlyList<NotificationDto>> GetNotificationsAsync(CancellationToken ct = default)
     {
-        AttachBearer();
-        var list = await _http.GetFromJsonAsync<List<NotificationDto>>("api/notifications", JsonOptions, ct) ?? [];
+        var list = await GetJsonAsync<List<NotificationDto>>("api/notifications", ct) ?? [];
         _session.SetUnreadCount(list.Count(n => !n.IsRead));
         return list;
     }
@@ -254,14 +248,14 @@ public sealed class FixFlowApiClient : IFixFlowApiClient
     {
         AttachBearer();
         var response = await _http.PutAsync($"api/notifications/{id}/read", null, ct);
-        await EnsureSuccessAsync(response, ct);
+        await EnsureSuccessAsync(response, clearSessionOn401: true, ct);
     }
 
     public async Task<AiResponseDto> AskAiAsync(AiQueryDto query, CancellationToken ct = default)
     {
         AttachBearer();
         var response = await _http.PostAsJsonAsync("api/ai/ask", query, JsonOptions, ct);
-        await EnsureSuccessAsync(response, ct);
+        await EnsureSuccessAsync(response, clearSessionOn401: true, ct);
         return (await response.Content.ReadFromJsonAsync<AiResponseDto>(JsonOptions, ct))!;
     }
 
@@ -276,6 +270,11 @@ public sealed class FixFlowApiClient : IFixFlowApiClient
         foreach (var (localId, payload) in pending)
         {
             var response = await _http.PostAsJsonAsync("api/requests", payload, JsonOptions, ct);
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                _session.ClearSession();
+                throw new InvalidOperationException("Session expired. Please sign in again to sync offline requests.");
+            }
             if (response.IsSuccessStatusCode)
             {
                 await _offlineStore.RemovePendingOfflineRequestAsync(localId, ct);
@@ -295,6 +294,14 @@ public sealed class FixFlowApiClient : IFixFlowApiClient
         return pending.Count;
     }
 
+    private async Task<T?> GetJsonAsync<T>(string url, CancellationToken ct)
+    {
+        AttachBearer();
+        var response = await _http.GetAsync(url, ct);
+        await EnsureSuccessAsync(response, clearSessionOn401: true, ct);
+        return await response.Content.ReadFromJsonAsync<T>(JsonOptions, ct);
+    }
+
     private void AttachBearer()
     {
         if (!string.IsNullOrWhiteSpace(_session.Token))
@@ -307,9 +314,15 @@ public sealed class FixFlowApiClient : IFixFlowApiClient
         }
     }
 
-    private static async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken ct)
+    private async Task EnsureSuccessAsync(HttpResponseMessage response, bool clearSessionOn401, CancellationToken ct)
     {
         if (response.IsSuccessStatusCode) return;
+
+        if (response.StatusCode == HttpStatusCode.Unauthorized && clearSessionOn401)
+        {
+            _session.ClearSession();
+        }
+
         var body = await response.Content.ReadAsStringAsync(ct);
         try
         {

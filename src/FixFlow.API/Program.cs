@@ -44,7 +44,11 @@ builder.Services.AddSwaggerGen(c =>
         Scheme = "bearer",
         BearerFormat = "JWT",
         In = ParameterLocation.Header,
-        Description = "Enter JWT token"
+        Description = "Paste your JWT token from POST /api/auth/login"
+    });
+    c.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+    {
+        [new OpenApiSecuritySchemeReference("Bearer", document)] = []
     });
 });
 
@@ -81,6 +85,18 @@ builder.Services.AddAuthentication(options =>
                 context.Token = accessToken;
             }
             return Task.CompletedTask;
+        },
+        OnChallenge = async context =>
+        {
+            context.HandleResponse();
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            context.Response.ContentType = "application/problem+json";
+            await context.Response.WriteAsJsonAsync(new
+            {
+                title = "Unauthorized",
+                status = 401,
+                detail = "Authentication required. Sign in via POST /api/auth/login and pass 'Authorization: Bearer <token>'."
+            });
         }
     };
 });
@@ -121,6 +137,16 @@ app.UseAuthorization();
 
 app.MapControllers();
 app.MapHub<FixFlowHub>("/hubs/fixflow");
+
+app.MapGet("/", () => Results.Ok(new
+{
+    service = "FixFlow API",
+    status = "Running",
+    swagger = "/swagger",
+    health = "/health",
+    metrics = "/metrics",
+    signalRHub = "/hubs/fixflow"
+})).AllowAnonymous();
 
 app.MapGet("/health", async (FixFlowDbContext db) =>
 {

@@ -1,4 +1,4 @@
-﻿namespace FixFlow.Mobile;
+namespace FixFlow.Mobile;
 
 public partial class App : Microsoft.Maui.Controls.Application
 {

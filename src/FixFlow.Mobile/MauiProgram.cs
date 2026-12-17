@@ -1,4 +1,4 @@
-﻿using FixFlow.Application.Interfaces;
+using FixFlow.Application.Interfaces;
 using FixFlow.Mobile.Services;
 using FixFlow.SharedUI.Services;
 using Microsoft.AspNetCore.Components.Authorization;
