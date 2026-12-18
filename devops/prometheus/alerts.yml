@@ -11,10 +11,10 @@ groups:
           description: "Prometheus cannot scrape FixFlow API /metrics for more than 30 seconds."
 
       - alert: HighContainerCpuUsage
-        expr: sum(rate(container_cpu_usage_seconds_total{name=~"fixflow-.*"}[1m])) by (name) > 0.80
+        expr: sum(rate(container_cpu_usage_seconds_total{id=~"/docker/[0-9a-f]+"}[1m])) by (id) > 0.80
         for: 1m
         labels:
           severity: warning
         annotations:
-          summary: "High CPU usage on FixFlow container {{ $labels.name }}"
+          summary: "High CPU usage on container {{ $labels.id }}"
           description: "Container CPU utilization exceeded 80% for 1 minute."

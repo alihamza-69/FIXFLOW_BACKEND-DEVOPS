@@ -2,57 +2,65 @@
   "title": "FixFlow Container & API Monitoring",
   "uid": "fixflow-monitoring",
   "schemaVersion": 39,
-  "version": 2,
+  "version": 3,
   "refresh": "10s",
+  "time": { "from": "now-15m", "to": "now" },
   "panels": [
     {
       "id": 1,
       "type": "stat",
       "title": "FixFlow API Status",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
-      "targets": [{ "expr": "fixflow_up", "refId": "A" }]
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "fixflow_up", "refId": "A" }]
     },
     {
       "id": 2,
       "type": "stat",
-      "title": "Active FixFlow Containers",
+      "title": "Running Docker Containers",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "x": 6, "y": 0, "w": 6, "h": 4 },
-      "targets": [{ "expr": "count(container_last_seen{name=~\"fixflow-.*\"})", "refId": "A" }]
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "count(container_memory_working_set_bytes{id=~\"/docker/[0-9a-f]+\"}) or count(container_memory_working_set_bytes{id=\"/docker\"})", "refId": "A" }]
     },
     {
       "id": 3,
       "type": "stat",
       "title": "Total Service Requests",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "x": 12, "y": 0, "w": 6, "h": 4 },
-      "targets": [{ "expr": "fixflow_requests_total", "refId": "A" }]
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "fixflow_requests_total", "refId": "A" }]
     },
     {
       "id": 4,
       "type": "stat",
       "title": "Registered Users",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "x": 18, "y": 0, "w": 6, "h": 4 },
-      "targets": [{ "expr": "fixflow_users_total", "refId": "A" }]
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "fixflow_users_total", "refId": "A" }]
     },
     {
       "id": 5,
       "type": "timeseries",
       "title": "Container CPU Usage (cAdvisor)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "x": 0, "y": 4, "w": 12, "h": 8 },
-      "targets": [{ "expr": "rate(container_cpu_usage_seconds_total{name=~\"fixflow-.*\"}[1m])", "legendFormat": "{{name}}", "refId": "A" }]
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "rate(container_cpu_usage_seconds_total{id=~\"/docker.*|/system.*\"}[1m])", "legendFormat": "{{id}}", "refId": "A" }]
     },
     {
       "id": 6,
       "type": "timeseries",
       "title": "Container Memory Usage Bytes (cAdvisor)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "x": 12, "y": 4, "w": 12, "h": 8 },
-      "targets": [{ "expr": "container_memory_working_set_bytes{name=~\"fixflow-.*\"}", "legendFormat": "{{name}}", "refId": "A" }]
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "container_memory_working_set_bytes{id=~\"/docker.*|/system.*\"}", "legendFormat": "{{id}}", "refId": "A" }]
     },
     {
       "id": 7,
       "type": "table",
-      "title": "Container Status (Last Seen)",
+      "title": "Container & API Scrape Status",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "x": 0, "y": 12, "w": 24, "h": 6 },
-      "targets": [{ "expr": "container_last_seen{name=~\"fixflow-.*\"}", "format": "table", "instant": true, "refId": "A" }]
+      "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "up", "format": "table", "instant": true, "refId": "A" }]
     }
   ]
 }

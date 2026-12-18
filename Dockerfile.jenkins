@@ -1,0 +1,21 @@
+FROM jenkins/jenkins:lts
+
+USER root
+
+# Install Docker CLI, curl, and .NET 10 SDK so Jenkinsfile can build, test, and run containers
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    gnupg \
+    git \
+    docker.io \
+    && curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh \
+    && bash /tmp/dotnet-install.sh --channel 10.0 --install-dir /usr/share/dotnet \
+    && ln -sf /usr/share/dotnet/dotnet /usr/local/bin/dotnet \
+    && rm -rf /tmp/dotnet-install.sh /var/lib/apt/lists/*
+
+ENV DOTNET_ROOT=/usr/share/dotnet
+ENV PATH="/usr/share/dotnet:${PATH}"
+ENV JAVA_OPTS="-Djenkins.install.runSetupWizard=true"
+
+USER jenkins
