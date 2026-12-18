@@ -6,7 +6,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/<your-org>/fixflow-devops.git
+    repoURL: https://github.com/alihamza-69/FIXFLOW_BACKEND-DEVOPS.git
     targetRevision: main
     path: devops/k8s
   destination:
